@@ -4,9 +4,15 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
-  StatusBar,
+  Pressable,
+  ScrollView,
 } from 'react-native';
+
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+
+import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import type { TabParamList } from '../navigation/types';
 
 import {
   COLORS,
@@ -14,14 +20,15 @@ import {
   SPACING,
 } from '../constants/theme';
 
-export default function HomeScreen() {
-  return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-      />
+type Props = BottomTabScreenProps<TabParamList, 'Home'>;
 
-      <View style={styles.content}>
+export default function HomeScreen({ navigation }: Props) {
+  return (
+    <SafeAreaView
+      style={styles.container}
+      edges={['left', 'right']}
+    >
+      <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.greeting}>
           WordMate'e Hoş Geldin! 👋
         </Text>
@@ -30,28 +37,58 @@ export default function HomeScreen() {
           İngilizce kelimeler öğrenmeye hazır mısın?
         </Text>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>
-            📚 Kelime Öğren
-          </Text>
+        <Pressable
+          style={({ pressed }) => [
+            styles.card,
+            pressed && styles.pressed,
+          ]}
+          onPress={() => navigation.navigate('Search')}
+          accessibilityRole="button"
+        >
+          <View style={styles.cardContent}>
+            <Text style={styles.cardTitle}>
+              📚 Kelime Öğren
+            </Text>
 
-          <Text style={styles.cardDescription}>
-            Yeni İngilizce kelimeler keşfet ve
-            kendi kelime listeni oluştur.
-          </Text>
-        </View>
+            <Text style={styles.cardDescription}>
+              Yeni İngilizce kelimeler keşfet ve
+              kendi kelime listeni oluştur.
+            </Text>
+          </View>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>
-            ⭐ Kelimelerim
-          </Text>
+          <Ionicons
+            name="chevron-forward"
+            size={24}
+            color={COLORS.primary}
+          />
+        </Pressable>
 
-          <Text style={styles.cardDescription}>
-            Kaydettiğin kelimeleri burada
-            görüntüleyebileceksin.
-          </Text>
-        </View>
-      </View>
+        <Pressable
+          style={({ pressed }) => [
+            styles.card,
+            pressed && styles.pressed,
+          ]}
+          onPress={() => navigation.navigate('SavedWords')}
+          accessibilityRole="button"
+        >
+          <View style={styles.cardContent}>
+            <Text style={styles.cardTitle}>
+              ⭐ Kelimelerim
+            </Text>
+
+            <Text style={styles.cardDescription}>
+              Kaydettiğin kelimeleri burada
+              görüntüleyebilirsin.
+            </Text>
+          </View>
+
+          <Ionicons
+            name="chevron-forward"
+            size={24}
+            color={COLORS.primary}
+          />
+        </Pressable>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -62,9 +99,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   content: {
-    flex: 1,
     padding: SPACING.large,
-    paddingTop: SPACING.large,
   },
   greeting: {
     fontSize: FONT_SIZES.title,
@@ -78,12 +113,18 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.large,
   },
   card: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: COLORS.surface,
     padding: SPACING.large,
     borderRadius: 16,
     marginBottom: SPACING.medium,
     borderWidth: 1,
     borderColor: COLORS.border,
+  },
+  cardContent: {
+    flex: 1,
+    marginRight: SPACING.small,
   },
   cardTitle: {
     fontSize: FONT_SIZES.large,
@@ -96,5 +137,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     lineHeight: 24,
   },
+  pressed: {
+    opacity: 0.7,
+  },
 });
-
