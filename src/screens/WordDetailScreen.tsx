@@ -8,8 +8,11 @@ import {
   ScrollView,
   ActivityIndicator,
   Pressable,
+  TextInput,
+  Alert,
 } from 'react-native';
 
+import { useWords } from '../context/WordContext';
 import { Ionicons } from '@expo/vector-icons';
 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -31,11 +34,45 @@ type Props = NativeStackScreenProps<
 
 export default function WordDetailScreen({ route }: Props) {
   const { word } = route.params;
+  const { addWord, isWordSaved } = useWords();
+
+const [meaning, setMeaning] = useState('');
+const [meaningError, setMeaningError] = useState('');
+
+const saved = isWordSaved(word);
 
   const [entries, setEntries] = useState<DictionaryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
+
+const handleSaveWord = () => {
+  setMeaningError('');
+
+  if (saved) {
+    return;
+  }
+
+  if (!meaning.trim()) {
+    setMeaningError(
+      'Lütfen Türkçe anlam veya not gir.'
+    );
+    return;
+  }
+
+  addWord({
+    id: word.trim().toLowerCase(),
+    word: word.trim().toLowerCase(),
+    meaning: meaning.trim(),
+    learned: false,
+  });
+
+  Alert.alert(
+    'Başarılı',
+    'Kelime koleksiyonuna eklendi.'
+  );
+};
+
 
   useEffect(() => {
     let active = true;
@@ -136,8 +173,10 @@ export default function WordDetailScreen({ route }: Props) {
 
   return (
     <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
+  style={styles.container}
+  contentContainerStyle={styles.content}
+  keyboardShouldPersistTaps="handled"
+
     >
       <View style={styles.headerCard}>
         <Text style={styles.wordTitle}>
@@ -152,6 +191,71 @@ export default function WordDetailScreen({ route }: Props) {
           İngilizce kelime
         </Text>
       </View>
+
+<View style={styles.saveCard}>
+  <Text style={styles.saveTitle}>
+    Koleksiyonuma Ekle
+  </Text>
+
+  <Text style={styles.saveDescription}>
+    {saved
+      ? 'Bu kelime zaten koleksiyonunda bulunuyor.'
+      : 'Kelimenin Türkçe anlamını veya kişisel notunu yaz.'}
+  </Text>
+
+  {!saved && (
+    <>
+      <TextInput
+        style={[
+          styles.meaningInput,
+          meaningError ? styles.inputError : null,
+        ]}
+        placeholder="Örn: Elma"
+        placeholderTextColor={COLORS.textSecondary}
+        value={meaning}
+        onChangeText={(text) => {
+          setMeaning(text);
+          setMeaningError('');
+        }}
+        multiline
+        accessibilityLabel="Türkçe anlam veya kişisel not"
+      />
+
+      {meaningError ? (
+        <Text style={styles.meaningError}>
+          {meaningError}
+        </Text>
+      ) : null}
+    </>
+  )}
+
+  <Pressable
+    style={[
+      styles.saveButton,
+      saved && styles.savedButton,
+    ]}
+    onPress={handleSaveWord}
+    disabled={saved}
+    accessibilityRole="button"
+  >
+    <Ionicons
+      name={
+        saved
+          ? 'checkmark-circle-outline'
+          : 'bookmark-outline'
+      }
+      size={24}
+      color={COLORS.surface}
+    />
+
+    <Text style={styles.saveButtonText}>
+      {saved
+        ? 'Kelime Kaydedildi'
+        : 'Kelimeyi Kaydet'}
+    </Text>
+  </Pressable>
+</View>
+
 
       <Text style={styles.sectionTitle}>
         Anlamlar
@@ -309,5 +413,63 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     color: COLORS.textSecondary,
     lineHeight: 24,
+  },
+
+  saveCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 16,
+    padding: SPACING.medium,
+    marginBottom: SPACING.large,
+  },
+  saveTitle: {
+    fontSize: FONT_SIZES.large,
+    fontWeight: 'bold',
+    color: COLORS.text,
+  },
+  saveDescription: {
+    fontSize: FONT_SIZES.medium,
+    color: COLORS.textSecondary,
+    marginTop: SPACING.small,
+    marginBottom: SPACING.medium,
+    lineHeight: 22,
+  },
+  meaningInput: {
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    padding: SPACING.medium,
+    minHeight: 80,
+    fontSize: FONT_SIZES.medium,
+    color: COLORS.text,
+    textAlignVertical: 'top',
+  },
+  inputError: {
+    borderColor: COLORS.error,
+  },
+  meaningError: {
+    color: COLORS.error,
+    fontSize: FONT_SIZES.small,
+    marginTop: SPACING.small,
+  },
+  saveButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.primary,
+    padding: SPACING.medium,
+    borderRadius: 12,
+    marginTop: SPACING.medium,
+    gap: SPACING.small,
+  },
+  savedButton: {
+    backgroundColor: COLORS.success,
+  },
+  saveButtonText: {
+    color: COLORS.surface,
+    fontSize: FONT_SIZES.medium,
+    fontWeight: 'bold',
   },
 });
