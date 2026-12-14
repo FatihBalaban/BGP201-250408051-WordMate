@@ -11,6 +11,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +25,11 @@ import {
   SPACING,
 } from '../constants/theme';
 
+import {
+  loginUser,
+  getAuthErrorMessage,
+} from '../services/authService';
+
 type Props = NativeStackScreenProps<
   RootStackParamList,
   'Login'
@@ -36,40 +42,55 @@ export default function LoginScreen({ navigation }: Props) {
 
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
-  const handleLogin = () => {
-    let isValid = true;
+  
+const handleLogin = async () => {
+  if (loading) {
+    return;
+  }
 
-    setEmailError('');
-    setPasswordError('');
+  let isValid = true;
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  setEmailError('');
+  setPasswordError('');
+  setLoginError('');
 
-    if (!email.trim()) {
-      setEmailError('E-posta adresi zorunludur.');
-      isValid = false;
-    } else if (!emailRegex.test(email.trim())) {
-      setEmailError('Geçerli bir e-posta adresi gir.');
-      isValid = false;
-    }
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    if (!password) {
-      setPasswordError('Şifre zorunludur.');
-      isValid = false;
-    } else if (password.length < 6) {
-      setPasswordError('Şifre en az 6 karakter olmalıdır.');
-      isValid = false;
-    }
+  if (!email.trim()) {
+    setEmailError('E-posta adresi zorunludur.');
+    isValid = false;
+  } else if (!emailRegex.test(email.trim())) {
+    setEmailError('Geçerli bir e-posta adresi gir.');
+    isValid = false;
+  }
 
-    if (!isValid) {
-      return;
-    }
+  if (!password) {
+    setPasswordError('Şifre zorunludur.');
+    isValid = false;
+  } else if (password.length < 6) {
+    setPasswordError('Şifre en az 6 karakter olmalıdır.');
+    isValid = false;
+  }
 
-    Alert.alert(
-      'Başarılı',
-      'Form doğrulaması başarılı. Firebase bağlantısı daha sonra eklenecek.'
-    );
-  };
+  if (!isValid) {
+    return;
+  }
+
+  try {
+    setLoading(true);
+
+   await loginUser(email, password);
+   
+  } catch (error) {
+    setLoginError(getAuthErrorMessage(error));
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   return (
     <KeyboardAvoidingView
@@ -167,16 +188,50 @@ export default function LoginScreen({ navigation }: Props) {
           </Text>
         ) : null}
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.button,
-            pressed && styles.pressed,
-          ]}
-          onPress={handleLogin}
-          accessibilityRole="button"
-        >
-          <Text style={styles.buttonText}>Giriş Yap</Text>
-        </Pressable>
+        
+{loginError ? (
+  <View style={styles.loginErrorContainer}>
+    <Ionicons
+      name="alert-circle-outline"
+      size={22}
+      color={COLORS.error}
+    />
+
+    <Text style={styles.loginErrorText}>
+      {loginError}
+    </Text>
+  </View>
+) : null}
+
+<Pressable
+  style={({ pressed }) => [
+    styles.button,
+    pressed && styles.pressed,
+    loading && styles.disabledButton,
+  ]}
+  onPress={handleLogin}
+  disabled={loading}
+  accessibilityRole="button"
+  accessibilityState={{ disabled: loading }}
+>
+  {loading ? (
+    <View style={styles.loadingContainer}>
+      <ActivityIndicator
+        size="small"
+        color={COLORS.surface}
+      />
+
+      <Text style={styles.buttonText}>
+        Giriş yapılıyor...
+      </Text>
+    </View>
+  ) : (
+    <Text style={styles.buttonText}>
+      Giriş Yap
+    </Text>
+  )}
+</Pressable>
+
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>
@@ -307,5 +362,28 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontWeight: 'bold',
   },
+  disabledButton: {
+  opacity: 0.6,
+},
+loadingContainer: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: SPACING.small,
+},
+loginErrorContainer: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  backgroundColor: '#FEE2E2',
+  borderRadius: 12,
+  padding: SPACING.medium,
+  marginTop: SPACING.medium,
+  gap: SPACING.small,
+},
+loginErrorText: {
+  flex: 1,
+  color: COLORS.error,
+  fontSize: FONT_SIZES.small,
+},
 });
 

@@ -2,77 +2,214 @@
 import React, {
   createContext,
   useContext,
+  useEffect,
   useState,
 } from 'react';
 
 import type { ReactNode } from 'react';
+
 import type { SavedWord } from '../types/savedWord';
+
+import { useAuth } from './AuthContext';
+
+import {
+  addWordToFirestore,
+  subscribeToWords,
+  updateWordMeaning,
+  updateWordLearned,
+  deleteWordFromFirestore,
+  getFirestoreErrorMessage,
+} from '../services/wordService';
 
 interface WordContextType {
   words: SavedWord[];
-  addWord: (word: SavedWord) => void;
-  removeWord: (id: string) => void;
-  toggleLearned: (id: string) => void;
-  updateMeaning: (id: string, meaning: string) => void;
+  loading: boolean;
+  error: string;
+  addWord: (word: SavedWord) => Promise<void>;
+  removeWord: (id: string) => Promise<void>;
+  toggleLearned: (id: string) => Promise<void>;
+  updateMeaning: (
+    id: string,
+    meaning: string
+  ) => Promise<void>;
   isWordSaved: (word: string) => boolean;
 }
 
-const WordContext = createContext<WordContextType | undefined>(
-  undefined
-);
+const WordContext = createContext<
+  WordContextType | undefined
+>(undefined);
 
 export function WordProvider({
   children,
 }: {
   children: ReactNode;
 }) {
+  const { user } = useAuth();
+
+  const userId = user?.uid;
+
   const [words, setWords] = useState<SavedWord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const addWord = (word: SavedWord) => {
-    setWords((previousWords) => {
-      const exists = previousWords.some(
-        (item) =>
-          item.word.toLowerCase() === word.word.toLowerCase()
-      );
+  // Kullanıcının kelimelerini Firestore'dan dinle
+  useEffect(() => {
+    setWords([]);
+    setError('');
 
-      if (exists) {
-        return previousWords;
+    if (!userId) {
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+
+    const unsubscribe = subscribeToWords(
+      userId,
+      (updatedWords) => {
+        setWords(updatedWords);
+        setError('');
+        setLoading(false);
+      },
+      (firestoreError) => {
+        setError(
+          getFirestoreErrorMessage(firestoreError)
+        );
+        setLoading(false);
       }
+    );
 
-      return [...previousWords, word];
+    return unsubscribe;
+  }, [userId]);
+
+  // Kullanıcının oturumunu kontrol et
+  const requireUser = (): string => {
+    if (!userId) {
+      throw new Error(
+        'Bu işlemi yapmak için giriş yapmalısın.'
+      );
+    }
+
+    return userId;
+  };
+
+  // CREATE - Kelime ekleme
+  const addWord = async (
+    word: SavedWord
+  ): Promise<void> => {
+    const uid = requireUser();
+
+    if (loading || error) {
+      throw new Error(
+        'Kelime koleksiyonu henüz hazır değil.'
+      );
+    }
+
+    const normalizedWord =
+      word.word.trim().toLowerCase();
+
+    const meaning = word.meaning.trim();
+
+    if (
+      !normalizedWord ||
+      normalizedWord.length > 100 ||
+      normalizedWord.includes('/') ||
+      normalizedWord === '.' ||
+      normalizedWord === '..'
+    ) {
+      throw new Error(
+        'Geçerli bir kelime gir.'
+      );
+    }
+
+    if (!meaning || meaning.length > 1000) {
+      throw new Error(
+        'Kelime anlamı 1-1000 karakter arasında olmalıdır.'
+      );
+    }
+
+    const exists = words.some(
+      (item) =>
+        item.word.toLowerCase() === normalizedWord
+    );
+
+    if (exists) {
+      throw new Error(
+        'Bu kelime zaten koleksiyonunda bulunuyor.'
+      );
+    }
+
+    await addWordToFirestore(uid, {
+      id: normalizedWord,
+      word: normalizedWord,
+      meaning,
+      learned: word.learned,
     });
   };
 
-  const removeWord = (id: string) => {
-    setWords((previousWords) =>
-      previousWords.filter((item) => item.id !== id)
+  // DELETE - Kelime silme
+  const removeWord = async (
+    id: string
+  ): Promise<void> => {
+    const uid = requireUser();
+
+    await deleteWordFromFirestore(uid, id);
+  };
+
+  // UPDATE - Öğrenilme durumunu değiştirme
+  const toggleLearned = async (
+    id: string
+  ): Promise<void> => {
+    const uid = requireUser();
+
+    const selectedWord = words.find(
+      (item) => item.id === id
+    );
+
+    if (!selectedWord) {
+      throw new Error('Kelime bulunamadı.');
+    }
+
+    await updateWordLearned(
+      uid,
+      id,
+      !selectedWord.learned
     );
   };
 
-  const toggleLearned = (id: string) => {
-    setWords((previousWords) =>
-      previousWords.map((item) =>
-        item.id === id
-          ? { ...item, learned: !item.learned }
-          : item
-      )
+  // UPDATE - Kelimenin anlamını düzenleme
+  const updateMeaning = async (
+    id: string,
+    meaning: string
+  ): Promise<void> => {
+    const uid = requireUser();
+
+    const normalizedMeaning = meaning.trim();
+
+    if (
+      !normalizedMeaning ||
+      normalizedMeaning.length > 1000
+    ) {
+      throw new Error(
+        'Kelime anlamı 1-1000 karakter arasında olmalıdır.'
+      );
+    }
+
+    await updateWordMeaning(
+      uid,
+      id,
+      normalizedMeaning
     );
   };
 
-  const updateMeaning = (id: string, meaning: string) => {
-    setWords((previousWords) =>
-      previousWords.map((item) =>
-        item.id === id
-          ? { ...item, meaning }
-          : item
-      )
-    );
-  };
-
-  const isWordSaved = (word: string) => {
+  // Kelime daha önce kaydedilmiş mi?
+  const isWordSaved = (
+    word: string
+  ): boolean => {
     return words.some(
       (item) =>
-        item.word.toLowerCase() === word.toLowerCase()
+        item.word.toLowerCase() ===
+        word.trim().toLowerCase()
     );
   };
 
@@ -80,6 +217,8 @@ export function WordProvider({
     <WordContext.Provider
       value={{
         words,
+        loading,
+        error,
         addWord,
         removeWord,
         toggleLearned,

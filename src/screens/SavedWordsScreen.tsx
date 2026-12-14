@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Alert,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -26,6 +27,7 @@ import type {
 import type { SavedWord } from '../types/savedWord';
 
 import { useWords } from '../context/WordContext';
+import { getFirestoreErrorMessage } from '../services/wordService';
 
 import {
   COLORS,
@@ -47,11 +49,13 @@ const FILTERS: { label: string; value: FilterType }[] = [
 ];
 
 export default function SavedWordsScreen({ navigation }: Props) {
-  const {
+const {
   words,
   toggleLearned,
   removeWord,
   updateMeaning,
+  loading,
+  error,
 } = useWords();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
@@ -60,6 +64,9 @@ export default function SavedWordsScreen({ navigation }: Props) {
 
 const [editedMeaning, setEditedMeaning] = useState('');
 const [editError, setEditError] = useState('');
+const [processingId, setProcessingId] = useState<string | null>(null);
+const [updating, setUpdating] = useState(false);
+const [operationError, setOperationError] = useState('');
 
   const learnedCount = words.filter(
     (item) => item.learned
@@ -83,7 +90,12 @@ const [editError, setEditError] = useState('');
   });
 
 
+
 const handleDelete = (item: SavedWord) => {
+  if (processingId || updating || loading || error) {
+    return;
+  }
+
   Alert.alert(
     'Kelimeyi Sil',
     `"${item.word}" kelimesini silmek istediğine emin misin?`,
@@ -95,11 +107,52 @@ const handleDelete = (item: SavedWord) => {
       {
         text: 'Sil',
         style: 'destructive',
-        onPress: () => removeWord(item.id),
+        onPress: async () => {
+          try {
+            setProcessingId(item.id);
+            setOperationError('');
+
+            await removeWord(item.id);
+
+            Alert.alert(
+              'Başarılı',
+              'Kelime koleksiyonundan silindi.'
+            );
+          } catch (error) {
+            setOperationError(
+              getFirestoreErrorMessage(error)
+            );
+          } finally {
+            setProcessingId(null);
+          }
+        },
       },
     ]
   );
 };
+
+
+const handleToggleLearned = async (
+  id: string
+) => {
+  if (processingId || updating || loading || error) {
+    return;
+  }
+
+  try {
+    setProcessingId(id);
+    setOperationError('');
+
+    await toggleLearned(id);
+  } catch (error) {
+    setOperationError(
+      getFirestoreErrorMessage(error)
+    );
+  } finally {
+    setProcessingId(null);
+  }
+};
+
 
 const handleEdit = (item: SavedWord) => {
   setEditingWord(item);
@@ -107,25 +160,54 @@ const handleEdit = (item: SavedWord) => {
   setEditError('');
 };
 
-const handleUpdate = () => {
-  if (!editingWord) {
+
+const handleUpdate = async () => {
+  if (!editingWord || updating || processingId || loading || error) {
     return;
   }
+
+  setEditError('');
 
   if (!editedMeaning.trim()) {
-    setEditError('Türkçe anlam veya not boş bırakılamaz.');
+    setEditError(
+      'Kelimenin Türkçe anlamını gir.'
+    );
     return;
   }
 
-  updateMeaning(
-    editingWord.id,
-    editedMeaning.trim()
-  );
+  if (editedMeaning.trim().length > 1000) {
+    setEditError(
+      'Kelime anlamı en fazla 1000 karakter olabilir.'
+    );
+    return;
+  }
 
-  setEditingWord(null);
-  setEditedMeaning('');
-  setEditError('');
+  try {
+    setUpdating(true);
+    setOperationError('');
+
+    await updateMeaning(
+      editingWord.id,
+      editedMeaning.trim()
+    );
+
+    setEditingWord(null);
+    setEditedMeaning('');
+    setEditError('');
+
+    Alert.alert(
+      'Başarılı',
+      'Kelime başarıyla güncellendi.'
+    );
+  } catch (error) {
+    setEditError(
+      getFirestoreErrorMessage(error)
+    );
+  } finally {
+    setUpdating(false);
+  }
 };
+
 
   
 const renderWord = ({ item }: { item: SavedWord }) => (
@@ -164,7 +246,8 @@ const renderWord = ({ item }: { item: SavedWord }) => (
 
       <Pressable
         style={styles.learnedButton}
-        onPress={() => toggleLearned(item.id)}
+        onPress={() => handleToggleLearned(item.id)}
+        disabled={!!processingId || updating || loading || !!error}
         accessibilityRole="button"
         accessibilityLabel={
           item.learned
@@ -172,19 +255,26 @@ const renderWord = ({ item }: { item: SavedWord }) => (
             : 'Öğrenildi olarak işaretle'
         }
       >
-        <Ionicons
-          name={
-            item.learned
-              ? 'checkmark-circle'
-              : 'ellipse-outline'
-          }
-          size={30}
-          color={
-            item.learned
-              ? COLORS.success
-              : COLORS.textSecondary
-          }
-        />
+        {processingId === item.id ? (
+  <ActivityIndicator
+    size="small"
+    color={COLORS.primary}
+  />
+) : (
+  <Ionicons
+    name={
+      item.learned
+        ? 'checkmark-circle'
+        : 'ellipse-outline'
+    }
+    size={28}
+    color={
+      item.learned
+        ? COLORS.success
+        : COLORS.textSecondary
+    }
+  />
+)}
       </Pressable>
 
       <Pressable
@@ -208,6 +298,7 @@ const renderWord = ({ item }: { item: SavedWord }) => (
       <Pressable
         style={styles.editButton}
         onPress={() => handleEdit(item)}
+        disabled={!!processingId || updating || loading || !!error}
         accessibilityRole="button"
       >
         <Ionicons
@@ -224,6 +315,7 @@ const renderWord = ({ item }: { item: SavedWord }) => (
       <Pressable
         style={styles.deleteButton}
         onPress={() => handleDelete(item)}
+        disabled={!!processingId || updating || loading || !!error}
         accessibilityRole="button"
       >
         <Ionicons
@@ -240,6 +332,37 @@ const renderWord = ({ item }: { item: SavedWord }) => (
   </View>
 );
 
+
+if (loading) {
+  return (
+    <View style={styles.firestoreLoadingContainer}>
+      <ActivityIndicator
+        size="large"
+        color={COLORS.primary}
+      />
+
+      <Text style={styles.firestoreLoadingText}>
+        Kelimelerin yükleniyor...
+      </Text>
+    </View>
+  );
+}
+
+if (error) {
+  return (
+    <View style={styles.firestoreLoadingContainer}>
+      <Ionicons
+        name="alert-circle-outline"
+        size={48}
+        color={COLORS.error}
+      />
+
+      <Text style={styles.firestoreErrorText}>
+        {error}
+      </Text>
+    </View>
+  );
+}
 
   return (
     <View style={styles.container}>
@@ -339,6 +462,19 @@ const renderWord = ({ item }: { item: SavedWord }) => (
           {filteredWords.length} kelime bulundu
         </Text>
       </View>
+      {operationError ? (
+  <View style={styles.firestoreErrorContainer}>
+    <Ionicons
+      name="alert-circle-outline"
+      size={22}
+      color={COLORS.error}
+    />
+
+    <Text style={styles.firestoreOperationError}>
+      {operationError}
+    </Text>
+  </View>
+) : null}
 
       <FlatList
         data={filteredWords}
@@ -382,7 +518,11 @@ const renderWord = ({ item }: { item: SavedWord }) => (
   visible={editingWord !== null}
   transparent
   animationType="fade"
-  onRequestClose={() => setEditingWord(null)}
+  onRequestClose={() => {
+    if (!updating) {
+    setEditingWord(null);
+  }
+}}
 >
   <View style={styles.modalOverlay}>
     <View style={styles.modalCard}>
@@ -400,6 +540,8 @@ const renderWord = ({ item }: { item: SavedWord }) => (
           editError ? styles.modalInputError : null,
         ]}
         value={editedMeaning}
+        maxLength={1000}
+        editable={!updating}
         onChangeText={(text) => {
           setEditedMeaning(text);
           setEditError('');
@@ -420,6 +562,7 @@ const renderWord = ({ item }: { item: SavedWord }) => (
         <Pressable
           style={styles.cancelButton}
           onPress={() => setEditingWord(null)}
+          disabled={updating}
         >
           <Text style={styles.cancelButtonText}>
             İptal
@@ -429,9 +572,10 @@ const renderWord = ({ item }: { item: SavedWord }) => (
         <Pressable
           style={styles.updateButton}
           onPress={handleUpdate}
+          disabled={updating || !!processingId || loading || !!error}
         >
           <Text style={styles.updateButtonText}>
-            Kaydet
+            {updating ? 'Kaydediliyor...' : 'Kaydet'}
           </Text>
         </Pressable>
       </View>
@@ -718,5 +862,39 @@ const styles = StyleSheet.create({
     color: COLORS.surface,
     fontWeight: 'bold',
   },
+
+firestoreLoadingContainer: {
+  flex: 1,
+  justifyContent: 'center',
+  alignItems: 'center',
+  backgroundColor: COLORS.background,
+  padding: SPACING.large,
+},
+firestoreLoadingText: {
+  fontSize: FONT_SIZES.medium,
+  color: COLORS.textSecondary,
+  marginTop: SPACING.medium,
+  textAlign: 'center',
+},
+firestoreErrorText: {
+  fontSize: FONT_SIZES.medium,
+  color: COLORS.error,
+  marginTop: SPACING.medium,
+  textAlign: 'center',
+},
+firestoreErrorContainer: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  backgroundColor: '#FEE2E2',
+  borderRadius: 12,
+  padding: SPACING.medium,
+  marginBottom: SPACING.medium,
+  gap: SPACING.small,
+},
+firestoreOperationError: {
+  flex: 1,
+  color: COLORS.error,
+  fontSize: FONT_SIZES.small,
+},
 
 });

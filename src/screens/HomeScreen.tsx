@@ -7,6 +7,7 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
+  ActivityIndicator,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,7 +27,11 @@ import {
 type Props = BottomTabScreenProps<TabParamList, 'Home'>;
 
 export default function HomeScreen({ navigation }: Props) {
-  const { words } = useWords();
+  const {
+  words,
+  loading,
+  error,
+} = useWords();
 
   const totalWords = words.length;
 
@@ -40,6 +45,37 @@ export default function HomeScreen({ navigation }: Props) {
     totalWords > 0
       ? Math.round((learnedWords / totalWords) * 100)
       : 0;
+
+if (loading) {
+  return (
+    <View style={styles.firestoreLoadingContainer}>
+      <ActivityIndicator
+        size="large"
+        color={COLORS.primary}
+      />
+
+      <Text style={styles.firestoreLoadingText}>
+        Kelime istatistiklerin yükleniyor...
+      </Text>
+    </View>
+  );
+}
+
+if (error) {
+  return (
+    <View style={styles.firestoreLoadingContainer}>
+      <Ionicons
+        name="alert-circle-outline"
+        size={48}
+        color={COLORS.error}
+      />
+
+      <Text style={styles.firestoreErrorText}>
+        {error}
+      </Text>
+    </View>
+  );
+}
 
   return (
     <SafeAreaView
@@ -376,4 +412,25 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.7,
   },
+
+firestoreLoadingContainer: {
+  flex: 1,
+  justifyContent: 'center',
+  alignItems: 'center',
+  backgroundColor: COLORS.background,
+  padding: SPACING.large,
+},
+firestoreLoadingText: {
+  fontSize: FONT_SIZES.medium,
+  color: COLORS.textSecondary,
+  marginTop: SPACING.medium,
+  textAlign: 'center',
+},
+firestoreErrorText: {
+  fontSize: FONT_SIZES.medium,
+  color: COLORS.error,
+  marginTop: SPACING.medium,
+  textAlign: 'center',
+},
+
 });

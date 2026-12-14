@@ -11,6 +11,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +24,11 @@ import {
   FONT_SIZES,
   SPACING,
 } from '../constants/theme';
+
+import {
+  registerUser,
+  getAuthErrorMessage,
+} from '../services/authService';
 
 type Props = NativeStackScreenProps<
   RootStackParamList,
@@ -43,64 +49,79 @@ export default function RegisterScreen({ navigation }: Props) {
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [confirmError, setConfirmError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [registerError, setRegisterError] = useState('');
 
-  const handleRegister = () => {
-    let isValid = true;
+  
+const handleRegister = async () => {
+  if (loading) {
+    return;
+  }
 
-    setNameError('');
-    setEmailError('');
-    setPasswordError('');
-    setConfirmError('');
+  let isValid = true;
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  setNameError('');
+  setEmailError('');
+  setPasswordError('');
+  setConfirmError('');
+  setRegisterError('');
 
-    if (!fullName.trim()) {
-      setNameError('Ad soyad zorunludur.');
-      isValid = false;
-    } else if (fullName.trim().length < 3) {
-      setNameError('Ad soyad en az 3 karakter olmalıdır.');
-      isValid = false;
-    }
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    if (!email.trim()) {
-      setEmailError('E-posta adresi zorunludur.');
-      isValid = false;
-    } else if (!emailRegex.test(email.trim())) {
-      setEmailError('Geçerli bir e-posta adresi gir.');
-      isValid = false;
-    }
+  if (!fullName.trim()) {
+    setNameError('Ad soyad zorunludur.');
+    isValid = false;
+  } else if (fullName.trim().length < 3) {
+    setNameError('Ad soyad en az 3 karakter olmalıdır.');
+    isValid = false;
+  }
 
-    if (!password) {
-      setPasswordError('Şifre zorunludur.');
-      isValid = false;
-    } else if (password.length < 6) {
-      setPasswordError('Şifre en az 6 karakter olmalıdır.');
-      isValid = false;
-    }
+  if (!email.trim()) {
+    setEmailError('E-posta adresi zorunludur.');
+    isValid = false;
+  } else if (!emailRegex.test(email.trim())) {
+    setEmailError('Geçerli bir e-posta adresi gir.');
+    isValid = false;
+  }
 
-    if (!confirmPassword) {
-      setConfirmError('Şifreni tekrar gir.');
-      isValid = false;
-    } else if (password !== confirmPassword) {
-      setConfirmError('Şifreler eşleşmiyor.');
-      isValid = false;
-    }
+  if (!password) {
+    setPasswordError('Şifre zorunludur.');
+    isValid = false;
+  } else if (password.length < 6) {
+    setPasswordError('Şifre en az 6 karakter olmalıdır.');
+    isValid = false;
+  }
 
-    if (!isValid) {
-      return;
-    }
+  if (!confirmPassword) {
+    setConfirmError('Şifreni tekrar gir.');
+    isValid = false;
+  } else if (password !== confirmPassword) {
+    setConfirmError('Şifreler eşleşmiyor.');
+    isValid = false;
+  }
 
-    Alert.alert(
-      'Başarılı',
-      'Form doğrulaması başarılı. Firebase bağlantısı daha sonra eklenecek.',
-      [
-        {
-          text: 'Tamam',
-          onPress: () => navigation.goBack(),
-        },
-      ]
+  if (!isValid) {
+    return;
+  }
+
+  try {
+    setLoading(true);
+
+    await registerUser(
+  fullName,
+  email,
+  password
+);
+
+  } catch (error) {
+    setRegisterError(
+      getAuthErrorMessage(error)
     );
-  };
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   return (
     <KeyboardAvoidingView
@@ -288,18 +309,50 @@ export default function RegisterScreen({ navigation }: Props) {
           </Text>
         ) : null}
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.button,
-            pressed && styles.pressed,
-          ]}
-          onPress={handleRegister}
-          accessibilityRole="button"
-        >
-          <Text style={styles.buttonText}>
-            Hesap Oluştur
-          </Text>
-        </Pressable>
+        
+{registerError ? (
+  <View style={styles.registerErrorContainer}>
+    <Ionicons
+      name="alert-circle-outline"
+      size={22}
+      color={COLORS.error}
+    />
+
+    <Text style={styles.registerErrorText}>
+      {registerError}
+    </Text>
+  </View>
+) : null}
+
+<Pressable
+  style={({ pressed }) => [
+    styles.button,
+    pressed && styles.pressed,
+    loading && styles.disabledButton,
+  ]}
+  onPress={handleRegister}
+  disabled={loading}
+  accessibilityRole="button"
+  accessibilityState={{ disabled: loading }}
+>
+  {loading ? (
+    <View style={styles.loadingContainer}>
+      <ActivityIndicator
+        size="small"
+        color={COLORS.surface}
+      />
+
+      <Text style={styles.buttonText}>
+        Hesap oluşturuluyor...
+      </Text>
+    </View>
+  ) : (
+    <Text style={styles.buttonText}>
+      Hesap Oluştur
+    </Text>
+  )}
+</Pressable>
+
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>
@@ -430,4 +483,27 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontWeight: 'bold',
   },
+  disabledButton: {
+  opacity: 0.6,
+},
+loadingContainer: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: SPACING.small,
+},
+registerErrorContainer: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  backgroundColor: '#FEE2E2',
+  borderRadius: 12,
+  padding: SPACING.medium,
+  marginTop: SPACING.medium,
+  gap: SPACING.small,
+},
+registerErrorText: {
+  flex: 1,
+  color: COLORS.error,
+  fontSize: FONT_SIZES.small,
+},
 });

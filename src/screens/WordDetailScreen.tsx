@@ -20,6 +20,7 @@ import type { RootStackParamList } from '../navigation/types';
 import type { DictionaryEntry } from '../types/dictionary';
 
 import { searchWord } from '../services/dictionaryService';
+import { getFirestoreErrorMessage } from '../services/wordService';
 
 import {
   COLORS,
@@ -34,7 +35,12 @@ type Props = NativeStackScreenProps<
 
 export default function WordDetailScreen({ route }: Props) {
   const { word } = route.params;
-  const { addWord, isWordSaved } = useWords();
+  const {
+  addWord,
+  isWordSaved,
+  loading: wordsLoading,
+  error: wordsError,
+} = useWords();
 
 const [meaning, setMeaning] = useState('');
 const [meaningError, setMeaningError] = useState('');
@@ -45,33 +51,60 @@ const saved = isWordSaved(word);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
-const handleSaveWord = () => {
-  setMeaningError('');
 
-  if (saved) {
+const handleSaveWord = async () => {
+  if (saving || saved || wordsLoading || wordsError) {
     return;
   }
 
+  setMeaningError('');
+  setSaveError('');
+
   if (!meaning.trim()) {
     setMeaningError(
-      'Lütfen Türkçe anlam veya not gir.'
+      'Kelimenin Türkçe anlamını gir.'
     );
     return;
   }
 
-  addWord({
-    id: word.trim().toLowerCase(),
-    word: word.trim().toLowerCase(),
-    meaning: meaning.trim(),
-    learned: false,
-  });
+  if (meaning.trim().length > 1000) {
+    setMeaningError(
+      'Kelime anlamı en fazla 1000 karakter olabilir.'
+    );
+    return;
+  }
 
-  Alert.alert(
-    'Başarılı',
-    'Kelime koleksiyonuna eklendi.'
-  );
+  try {
+    setSaving(true);
+
+    await addWord({
+      id: word.trim().toLowerCase(),
+      word: word.trim().toLowerCase(),
+      meaning: meaning.trim(),
+      learned: false,
+    });
+
+    Alert.alert(
+      'Başarılı',
+      'Kelime koleksiyonuna kaydedildi.'
+    );
+  } catch (error) {
+    const message = getFirestoreErrorMessage(error);
+
+    setSaveError(
+      message === 'Beklenmeyen bir hata oluştu.'
+        && error instanceof Error
+        ? error.message
+        : message
+    );
+  } finally {
+    setSaving(false);
+  }
 };
+
 
 
   useEffect(() => {
@@ -218,6 +251,8 @@ const handleSaveWord = () => {
           setMeaningError('');
         }}
         multiline
+        maxLength={1000}
+        editable={!saving}
         accessibilityLabel="Türkçe anlam veya kişisel not"
       />
 
@@ -229,31 +264,70 @@ const handleSaveWord = () => {
     </>
   )}
 
-  <Pressable
-    style={[
-      styles.saveButton,
-      saved && styles.savedButton,
-    ]}
-    onPress={handleSaveWord}
-    disabled={saved}
-    accessibilityRole="button"
-  >
+  
+{wordsError ? (
+  <Text style={styles.saveErrorText}>
+    {wordsError}
+  </Text>
+) : null}
+
+{saveError ? (
+  <Text style={styles.saveErrorText}>
+    {saveError}
+  </Text>
+) : null}
+
+<Pressable
+  style={({ pressed }) => [
+    styles.firestoreSaveButton,
+    saved && !saving && styles.firestoreSavedButton,
+    pressed && styles.firestorePressedButton,
+    (saving || wordsLoading || !!wordsError)
+      && styles.firestoreDisabledButton,
+  ]}
+  onPress={handleSaveWord}
+  disabled={
+    saving ||
+    saved ||
+    wordsLoading ||
+    !!wordsError
+  }
+  accessibilityRole="button"
+  accessibilityState={{
+    disabled:
+      saving ||
+      saved ||
+      wordsLoading ||
+      !!wordsError,
+  }}
+>
+  {saving || wordsLoading ? (
+    <ActivityIndicator
+      size="small"
+      color={COLORS.surface}
+    />
+  ) : (
     <Ionicons
       name={
         saved
           ? 'checkmark-circle-outline'
           : 'bookmark-outline'
       }
-      size={24}
+      size={22}
       color={COLORS.surface}
     />
+  )}
 
-    <Text style={styles.saveButtonText}>
-      {saved
-        ? 'Kelime Kaydedildi'
-        : 'Kelimeyi Kaydet'}
-    </Text>
-  </Pressable>
+  <Text style={styles.firestoreSaveButtonText}>
+    {saving
+      ? 'Kaydediliyor...'
+      : wordsLoading
+        ? 'Koleksiyon yükleniyor...'
+        : saved
+          ? 'Koleksiyonuna Eklendi'
+          : 'Kelimelerime Ekle'}
+  </Text>
+</Pressable>
 </View>
 
 
@@ -472,4 +546,37 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.medium,
     fontWeight: 'bold',
   },
+
+firestoreSaveButton: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  backgroundColor: COLORS.primary,
+  borderRadius: 12,
+  padding: SPACING.medium,
+  marginTop: SPACING.medium,
+  gap: SPACING.small,
+},
+firestoreSavedButton: {
+  backgroundColor: COLORS.success,
+},
+firestorePressedButton: {
+  opacity: 0.8,
+},
+firestoreDisabledButton: {
+  opacity: 0.6,
+},
+firestoreSaveButtonText: {
+  color: COLORS.surface,
+  fontSize: FONT_SIZES.medium,
+  fontWeight: 'bold',
+},
+saveErrorText: {
+  color: COLORS.error,
+  fontSize: FONT_SIZES.small,
+  backgroundColor: '#FEE2E2',
+  padding: SPACING.small,
+  borderRadius: 8,
+  marginTop: SPACING.small,
+},
 });
